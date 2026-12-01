@@ -10,12 +10,15 @@ from src.database import engine
 from src.domain.spec import TITLE
 from src.http_support import database_error, request_metadata
 from src.models import metadata
-from src.routes import auth, batches, runs, system
+from src.repositories.tickets import ensure_gate
+from src.routes import auth, batches, runs, system, tickets
 
 
 @asynccontextmanager
 async def lifespan(_app):
     metadata.create_all(engine)
+    with engine.begin() as connection:
+        ensure_gate(connection)
     if SEED_DEMO:
         try:
             seed()
@@ -28,5 +31,5 @@ async def lifespan(_app):
 app = FastAPI(title=TITLE, lifespan=lifespan, docs_url=None, redoc_url=None)
 app.middleware("http")(request_metadata)
 app.add_exception_handler(SQLAlchemyError, database_error)
-for section in (system, auth, batches, runs):
+for section in (system, auth, batches, runs, tickets):
     app.include_router(section.router)

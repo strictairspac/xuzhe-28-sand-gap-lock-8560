@@ -73,11 +73,35 @@ API 网关 `http://127.0.0.1:18267`。直接后端端口为 `19267`，数据库�
 }
 ```
 
+## 补录窗口（票册）
+
+票册保存已落票的票号。举措是在任意漏票号 `late_ticket` 上先演练、再确认，落票写入票册且不重复。
+
+1. GET `/api/tickets` 列出票册，GET `/api/tickets/{ticket}` 查询某票及其落票回执。
+2. POST `/api/tickets/rehearsals` 携带 `{"late_ticket":16,"protocols":["rr_range","rc_range","rr_point"]}`。服务取其**两侧最近的已存票**作锚点（示例为 10 与 20），在临时演练表上回放锁协议，返回 `rehearsal_id`、`left_anchor`、`right_anchor`、各协议 `replays` 与会话建议 `handoff`。演练不写票册。
+3. POST `/api/tickets/placements` 携带 `{"rehearsal_id":"<演练 ID>","request_id":"<幂等号>","confirm":true}` 确认落票，返回落票回执。`confirm` 必须为 `true`。
+
+落票规则：
+
+- **漂移即重演**：确认时若目标票仍空、但任一侧锚点已变，返回 `409 stale_rehearsal` 并给出当前锚点，需重新演练。别的票段变化不影响本段落票。
+- **并发只留一票**：两班同时确认同一漏票时，只有一张写入票册；落空的一班得到 `already_placed` 及 `owner` 与原始回执，可据此从接口查归属。
+- **幂等回执**：落票成功后用同一 `request_id` 原样重试（即使邻票已变）不会重复落票，仍返回原回执（`replayed`）。不同 `request_id` 撞同一票则返回 `already_placed`。
+- **请求号复用**：`request_id` 已用于另一次不同演练/账户时返回 `409 request_conflict`。
+
+```bash
+# 演练并落票
+REH=$(curl -s -X POST $API/api/tickets/rehearsals -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"late_ticket":16,"protocols":["rr_range","rc_range","rr_point"]}' | jq -r .rehearsal_id)
+curl -s -X POST $API/api/tickets/placements -H "$AUTH" -H 'Content-Type: application/json' \
+  -d "{\"rehearsal_id\":\"$REH\",\"request_id\":\"handover-16-a\",\"confirm\":true}"
+```
+
 ## 目录与配置
 
 - `backend/src/domain/` 包含业务规格、输入、样本和机制实现。
 - `backend/src/routes/`、`services/`、`repositories/` 对应接口、执行和存取。
-- `backend/src/models.py` 定义用户、批次、任务、运行证据与审计表。
+- `backend/src/routes/tickets.py`、`services/tickets.py`、`repositories/tickets.py` 实现补录窗口的演练、漂移校验与幂等落票。
+- `backend/src/models.py` 定义用户、批次、任务、运行证据、审计表，以及票册 `ledger_tickets`、演练 `ticket_rehearsals`、落票 `ticket_placements` 与串行闸 `ledger_gate`。
 - `backend/src/constants.py` 和 OpenAPI 定义角色与运行状态。任务状态依次为 queued、running、succeeded 或 failed。
 - `.env.example` 包含回环端口、数据库驱动、Redis 地址、JWT 与 seed 配置。
 - 开发时可以用 `docker compose up -d --build backend worker` 单独迭代 Python 服务。BI 或其他下游可读取导出的 JSON。

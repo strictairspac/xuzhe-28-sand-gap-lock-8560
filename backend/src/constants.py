@@ -18,6 +18,14 @@ class Action(StrEnum):
     NEW_INPUT = "input.created"
     QUEUE = "run.queued"
     COMPLETE = "run.finished"
+    TICKET_REHEARSED = "ticket.rehearsed"
+    TICKET_PLACED = "ticket.placed"
+
+
+class PlacementState(StrEnum):
+    PLACED = "placed"
+    REPLAYED = "replayed"
+    ALREADY_PLACED = "already_placed"
 
 
 WRITERS = frozenset({Role.ADMIN, Role.OPERATOR})

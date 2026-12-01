@@ -49,3 +49,41 @@ audits = Table(
     Column("created_at_ms", BigInteger, nullable=False),
     Index("audit_created", "created_at_ms"),
 )
+tickets = Table(
+    "ledger_tickets", metadata,
+    Column("ticket", Integer, primary_key=True),
+    Column("placed_by", String(160), ForeignKey("users.email"), nullable=False),
+    Column("placed_at_ms", BigInteger, nullable=False),
+)
+ledger_gate = Table(
+    "ledger_gate", metadata,
+    Column("id", Integer, primary_key=True),
+)
+rehearsals = Table(
+    "ticket_rehearsals", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("actor", String(160), ForeignKey("users.email"), nullable=False),
+    Column("ticket", Integer, nullable=False),
+    Column("left_anchor", Integer, nullable=False),
+    Column("right_anchor", Integer, nullable=False),
+    Column("protocols", JSON, nullable=False),
+    Column("replays", JSON, nullable=False),
+    Column("handoff", String(64), nullable=False),
+    Column("created_at_ms", BigInteger, nullable=False),
+    Index("ticket_rehearsals_ticket", "ticket"),
+)
+placements = Table(
+    "ticket_placements", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("request_key", String(64), nullable=False),
+    Column("request_digest", String(64), nullable=False),
+    Column("rehearsal_id", String(36), ForeignKey("ticket_rehearsals.id"), nullable=False),
+    Column("actor", String(160), ForeignKey("users.email"), nullable=False),
+    Column("ticket", Integer, nullable=False),
+    Column("left_anchor", Integer, nullable=False),
+    Column("right_anchor", Integer, nullable=False),
+    Column("receipt", JSON, nullable=False),
+    Column("created_at_ms", BigInteger, nullable=False),
+    Index("ticket_placements_request", "request_key", unique=True),
+    Index("ticket_placements_ticket", "ticket"),
+)

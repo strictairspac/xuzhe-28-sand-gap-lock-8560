@@ -9,9 +9,13 @@ from src.database import engine
 from src.domain.fixtures import SAMPLE
 from src.domain.inputs import Payload
 from src.encoding import checksum, now_ms
-from src.models import inputs, users
+from src.models import inputs, tickets, users
 from src.repositories.seed import insert_if_missing
+from src.repositories.tickets import ensure_gate
 from src.security.passwords import hash_password
+
+
+ANCHOR_TICKETS = (SAMPLE["left_ticket"], SAMPLE["right_ticket"])
 
 
 def seed() -> dict:
@@ -28,9 +32,15 @@ def seed() -> dict:
             "id": demo_id, "label": "交班样本", "owner": "admin@demo.local",
             "checksum": checksum(parsed), "payload": parsed, "is_demo": True, "created_at_ms": now_ms(),
         }, "id")
+        ensure_gate(connection)
+        for ticket in ANCHOR_TICKETS:
+            insert_if_missing(connection, tickets, {
+                "ticket": ticket, "placed_by": "admin@demo.local", "placed_at_ms": now_ms(),
+            }, "ticket")
         return {
             "users": connection.scalar(select(func.count()).select_from(users)),
             "batches": connection.scalar(select(func.count()).select_from(inputs)),
+            "tickets": connection.scalar(select(func.count()).select_from(tickets)),
             "sample_id": demo_id,
         }
 
